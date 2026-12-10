@@ -1,44 +1,41 @@
 #!/bin/sh
+set -eu
+
+#----------------------------------------------------------------------------
+# Vérification des variables (fournies par le CronJob, identiques sur chaque env)
+#----------------------------------------------------------------------------
+missing=""
+for v in POSTGRES_URL POSTGRES_PORT POSTGRES_DB POSTGRES_ROOT_USER POSTGRES_ROOT_PASSWORD \
+         S3_CONFIG_ACCESS_KEY_ID S3_CONFIG_SECRET_ACCESS_KEY S3_CONFIG_BUCKET \
+         S3_ENDPOINT_URL S3_REGION; do
+  eval "val=\${$v:-}"
+  [ -z "$val" ] && missing="$missing $v"
+done
+if [ -n "$missing" ]; then
+  echo "Erreur : variables manquantes :$missing" >&2
+  exit 1
+fi
+
+#----------------------------------------------------------------------------
+# Gestion des paramètres
+#----------------------------------------------------------------------------
 
 export PGHOST="$POSTGRES_URL"
 export PGPORT="$POSTGRES_PORT"
 export PGUSER="$POSTGRES_ROOT_USER"
 export PGPASSWORD="$POSTGRES_ROOT_PASSWORD"
+export POSTGRES_DB="$POSTGRES_DB"
 export BACKUP_DIR="$BACKUP_DIR"
 
-#----------------------------------------------------------------------------
-# Gestion des paramètres
-#----------------------------------------------------------------------------
-BACKUP_NAME="test-ban-postgres-$(date +%Y%m%d).dump"
+
+BACKUP_DIR="${BACKUP_DIR:-/backups}"
+S3_BACKUP_PREFIX="${S3_BACKUP_PREFIX:-backup-postgresIGN}"
+BACKUP_NAME="${PGDATABASE}-postgres-$(date -u +%Y%m%dT%H%M%SZ).dump"
 BACKUP_PATH="$BACKUP_DIR/$BACKUP_NAME"
+S3_DEST="mys3:$S3_CONFIG_BUCKET/$S3_BACKUP_PREFIX/$BACKUP_NAME"
 
-#----------------------------------------------------------------------------
-# Log début traitement
-#----------------------------------------------------------------------------
-TIME_START=$(date +%s)
-echo "$(date -Iseconds) - pg_dump commencé ..."
-
-#----------------------------------------------------------------------------
-# Traitement
-#----------------------------------------------------------------------------
-
-pg_dump -h $PGHOST --username="$PGUSER" --dbname="ban" \
-  --format=custom \
-  --no-owner \
-  --no-acl \
-  --file="$BACKUP_PATH" \
-  --verbose
-
-echo "Téléversement du backup sur le S3"
-
-
-if [ -z "$S3_CONFIG_ACCESS_KEY_ID" ] || [ -z "$S3_CONFIG_SECRET_ACCESS_KEY" ]; then
-    echo "Erreur: S3_CONFIG_ACCESS_KEY_ID et S3_CONFIG_SECRET_ACCESS_KEY doivent être définis."
-    exit 1
-fi
-
-export RCLONE_CONFIG_MYS3_PROVIDER=Other
 export RCLONE_CONFIG_MYS3_TYPE=s3
+export RCLONE_CONFIG_MYS3_PROVIDER=Other
 export RCLONE_CONFIG_MYS3_ACCESS_KEY_ID="$S3_CONFIG_ACCESS_KEY_ID"
 export RCLONE_CONFIG_MYS3_SECRET_ACCESS_KEY="$S3_CONFIG_SECRET_ACCESS_KEY"
 export RCLONE_CONFIG_MYS3_ENDPOINT="$S3_ENDPOINT_URL"
@@ -46,15 +43,39 @@ export RCLONE_CONFIG_MYS3_REGION="$S3_REGION"
 export RCLONE_CONFIG_MYS3_FORCE_PATH_STYLE=true
 export RCLONE_CONFIG_MYS3_NO_CHECK_BUCKET=true
 
-echo "Copie de $BACKUP_PATH vers mys3://$S3_BUCKET/backup-postgresIGN/$BACKUP_PATH"
+#----------------------------------------------------------------------------
+# Log début traitement
+#----------------------------------------------------------------------------
+TIME_START=$(date +%s)
+echo "$(date -Iseconds) - Début du dump de la base $PGDATABASE ($PGHOST:$PGPORT)"
 
-rclone copyto "$BACKUP_PATH" "mys3:$S3_BUCKET/backup-postgresIGN/$BACKUP_NAME" -vv
+#----------------------------------------------------------------------------
+# Dump
+#----------------------------------------------------------------------------
+
+pg_dump --dbname="$POSTGRES_DB" \
+  --format=custom \
+  --no-owner \
+  --no-acl \
+  --file="$BACKUP_PATH" \
+  --verbose
+
+# Vérifie que le fichier est un dump lisible avant de l'envoyer
+pg_restore --list "$BACKUP_PATH" > /dev/null
+echo "$(date -Iseconds) - Dump OK : $BACKUP_PATH ($(du -h "$BACKUP_PATH" | cut -f1))"
+
+#----------------------------------------------------------------------------
+# COpie sur le S3
+#----------------------------------------------------------------------------
+
+echo "Téléversement du backup sur le S3"
+echo "Copie de $BACKUP_PATH vers $S3_DEST"
+
+rclone copyto "$BACKUP_PATH" "$S3_DEST" -vv --stats-one-line
+
+rm -f "$BACKUP_PATH"
 
 echo "Transfert terminé"
 
-
-#----------------------------------------------------------------------------
-# Log fin traitement
-#----------------------------------------------------------------------------
 TIME_END=$(date +%s)
-echo "$(date -Iseconds) - Dump et transfère vers S3 - completé en $(($TIME_END - $TIME_START)) secondes"
+echo "$(date -Iseconds) - Sauvegarde terminée en $(($TIME_END - $TIME_START)) secondes"
