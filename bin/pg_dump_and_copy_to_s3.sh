@@ -30,7 +30,7 @@ export BACKUP_DIR="$BACKUP_DIR"
 
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 S3_BACKUP_PREFIX="${S3_BACKUP_PREFIX:-backup-postgresIGN}"
-BACKUP_NAME="${PGDATABASE}-postgres-$(date -u +%Y%m%dT%H%M%SZ).dump"
+BACKUP_NAME="${POSTGRES_DB}-postgres-$(date -u +%Y%m%dT%H%M%SZ).dump"
 BACKUP_PATH="$BACKUP_DIR/$BACKUP_NAME"
 S3_DEST="mys3:$S3_CONFIG_BUCKET/$S3_BACKUP_PREFIX/$BACKUP_NAME"
 
@@ -47,7 +47,7 @@ export RCLONE_CONFIG_MYS3_NO_CHECK_BUCKET=true
 # Log début traitement
 #----------------------------------------------------------------------------
 TIME_START=$(date +%s)
-echo "$(date -Iseconds) - Début du dump de la base $PGDATABASE ($PGHOST:$PGPORT)"
+echo "$(date -Iseconds) - Début du dump de la base $POSTGRES_DB ($PGHOST:$PGPORT)"
 
 #----------------------------------------------------------------------------
 # Dump
