@@ -34,12 +34,13 @@ S3_DEST="mys3:$S3_CONFIG_BUCKET/$S3_BACKUP_PREFIX/$BACKUP_NAME"
 
 export RCLONE_CONFIG_MYS3_TYPE=s3
 export RCLONE_CONFIG_MYS3_PROVIDER=Other
-export RCLONE_CONFIG_MYS3_ACCESS_KEY_ID="$S3_CONFIG_ACCESS_KEY_ID"
-export RCLONE_CONFIG_MYS3_SECRET_ACCESS_KEY="$S3_CONFIG_SECRET_ACCESS_KEY"
 export RCLONE_CONFIG_MYS3_ENDPOINT="$S3_ENDPOINT_URL"
 export RCLONE_CONFIG_MYS3_REGION="$S3_REGION"
 export RCLONE_CONFIG_MYS3_FORCE_PATH_STYLE=true
 export RCLONE_CONFIG_MYS3_NO_CHECK_BUCKET=true
+export RCLONE_CONFIG_MYS3_ENV_AUTH=true
+export AWS_ACCESS_KEY_ID="$S3_CONFIG_ACCESS_KEY_ID"
+export AWS_SECRET_ACCESS_KEY="$S3_CONFIG_SECRET_ACCESS_KEY"
 
 #----------------------------------------------------------------------------
 # Log début traitement
@@ -78,7 +79,7 @@ echo "Copie de $BACKUP_PATH vers $S3_DEST"
 
 rclone copyto "$BACKUP_PATH" "$S3_DEST" \
   --s3-chunk-size 64M --s3-upload-concurrency 8 \
-  -v --stats-one-line
+  -vv --stats-one-line
 
 rm -f "$BACKUP_PATH"
 
