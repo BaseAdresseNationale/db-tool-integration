@@ -79,7 +79,7 @@ echo "Copie de $BACKUP_PATH vers $S3_DEST"
 
 rclone copyto "$BACKUP_PATH" "$S3_DEST" \
   --s3-chunk-size 64M --s3-upload-concurrency 8 \
-  -vv --stats-one-line
+  -v --stats-one-line
 
 rm -f "$BACKUP_PATH"
 
